@@ -1,0 +1,135 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Guaranazal · Serviços locais</title>
+<style>
+  :root { --bg:#fbf7f0; --card:#fff; --ink:#2b1d12; --muted:#7a6553; --accent:#8a3b12; --line:#e7dccd; }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg:#1d1510; --card:#2a1f18; --ink:#f3e9dc; --muted:#b59f8a; --accent:#e0813f; --line:#3d2e24; }
+  }
+  * { box-sizing: border-box; }
+  body { margin:0; font-family: system-ui, sans-serif; background:var(--bg); color:var(--ink); }
+  header { padding:20px 16px; background:var(--accent); color:#fff; }
+  header h1 { margin:0; font-size:1.4rem; }
+  header p { margin:4px 0 0; opacity:.9; font-size:.9rem; }
+  main { max-width: 900px; margin: 0 auto; padding: 16px; display:grid; gap:16px; }
+  section { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:16px; }
+  h2 { margin:0 0 12px; font-size:1.1rem; }
+  form.row { display:flex; flex-wrap:wrap; gap:8px; }
+  input, textarea, button, select { font: inherit; padding:10px; border-radius:8px; border:1px solid var(--line); background:var(--bg); color:var(--ink); }
+  input, textarea { flex:1 1 180px; min-width:0; }
+  textarea { width:100%; }
+  button { background:var(--accent); color:#fff; border:none; cursor:pointer; }
+  button.ghost { background:transparent; color:var(--accent); border:1px solid var(--accent); }
+  .card { border-top:1px solid var(--line); padding:12px 0; }
+  .card:first-child { border-top:none; }
+  .meta { color:var(--muted); font-size:.9rem; }
+  .stars { color:var(--accent); }
+  .msg { font-size:.9rem; color:var(--muted); min-height:1.2em; }
+  .rate { display:flex; gap:6px; align-items:center; margin-top:8px; }
+  .rate select { flex:0 0 auto; }
+  .empty { color:var(--muted); }
+</style>
+</head>
+<body>
+<header>
+  <h1>Guaranazal</h1>
+  <p>Serviços locais de Maués · encontre e avalie prestadores do seu bairro</p>
+</header>
+<main>
+  <section>
+    <h2>Buscar</h2>
+    <form class="row" id="search">
+      <input name="categoria" placeholder="Categoria (ex.: eletricista)">
+      <input name="bairro" placeholder="Bairro">
+      <button type="submit">Buscar</button>
+    </form>
+  </section>
+
+  <section>
+    <h2>Resultados</h2>
+    <div id="results"><p class="empty">Carregando…</p></div>
+  </section>
+
+  <section>
+    <h2>Cadastrar prestador</h2>
+    <form id="create" class="row">
+      <input name="name" placeholder="Nome" required>
+      <input name="category" placeholder="Categoria" required>
+      <input name="bairro" placeholder="Bairro" required>
+      <input name="phone" placeholder="Telefone" required>
+      <textarea name="description" rows="2" placeholder="Descrição (opcional)"></textarea>
+      <button type="submit">Cadastrar</button>
+    </form>
+    <p class="msg" id="msg"></p>
+  </section>
+</main>
+<script>
+const results = document.getElementById('results');
+const msg = document.getElementById('msg');
+
+function esc(s) {
+  return String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+}
+
+function stars(avg) {
+  const n = Math.round(avg);
+  return '★'.repeat(n) + '☆'.repeat(5 - n);
+}
+
+function render(list) {
+  if (!list.length) { results.innerHTML = '<p class="empty">Nenhum prestador encontrado.</p>'; return; }
+  results.innerHTML = list.map(p => `
+    <div class="card">
+      <strong>${esc(p.name)}</strong> <span class="meta">· ${esc(p.category)} · ${esc(p.bairro)}</span>
+      <div class="meta">📞 ${esc(p.phone)}</div>
+      ${p.description ? `<p>${esc(p.description)}</p>` : ''}
+      <div class="meta"><span class="stars">${p.ratings.length ? stars(p.average ?? avgOf(p)) : '—'}</span>
+        ${p.ratings.length ? `(${p.ratings.length} avaliação${p.ratings.length > 1 ? 'ões' : ''})` : 'sem avaliações'}</div>
+      <div class="rate">
+        <select data-id="${p.id}">
+          ${[5,4,3,2,1].map(n => `<option value="${n}">${n} ★</option>`).join('')}
+        </select>
+        <button class="ghost" data-rate="${p.id}">Avaliar</button>
+      </div>
+    </div>`).join('');
+}
+
+function avgOf(p) {
+  return p.ratings.length ? p.ratings.reduce((a, b) => a + b, 0) / p.ratings.length : 0;
+}
+
+async function load() {
+  const q = new URLSearchParams(new FormData(document.getElementById('search')));
+  const res = await fetch('/api/providers?' + q);
+  render(await res.json());
+}
+
+document.getElementById('search').addEventListener('submit', e => { e.preventDefault(); load(); });
+
+document.getElementById('create').addEventListener('submit', async e => {
+  e.preventDefault();
+  const body = Object.fromEntries(new FormData(e.target));
+  const res = await fetch('/api/providers', { method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body) });
+  const data = await res.json();
+  if (!res.ok) { msg.textContent = data.erro; return; }
+  msg.textContent = 'Prestador cadastrado!';
+  e.target.reset();
+  load();
+});
+
+results.addEventListener('click', async e => {
+  const id = e.target.dataset.rate;
+  if (!id) return;
+  const score = Number(results.querySelector(`select[data-id="${id}"]`).value);
+  const res = await fetch(`/api/providers/${id}/ratings`, { method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({ score }) });
+  if (!res.ok) { msg.textContent = (await res.json()).erro; return; }
+  load();
+});
+
+load();
+</script>
+</body>
+</html>
