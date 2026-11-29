@@ -86,8 +86,8 @@ function render(list) {
       <strong>${esc(p.name)}</strong> <span class="meta">· ${esc(p.category)} · ${esc(p.bairro)}</span>
       <div class="meta">📞 ${esc(p.phone)}</div>
       ${p.description ? `<p>${esc(p.description)}</p>` : ''}
-      <div class="meta"><span class="stars">${p.ratings.length ? stars(p.average ?? avgOf(p)) : '—'}</span>
-        ${p.ratings.length ? `(${p.ratings.length} avaliação${p.ratings.length > 1 ? 'ões' : ''})` : 'sem avaliações'}</div>
+      <div class="meta"><span class="stars">${p.rating_count ? stars(p.average) : '—'}</span>
+        ${p.rating_count ? `${p.average.toFixed(1)} · ${p.rating_count} avaliação${p.rating_count > 1 ? 'ões' : ''}` : 'sem avaliações'}</div>
       <div class="rate">
         <select data-id="${p.id}">
           ${[5,4,3,2,1].map(n => `<option value="${n}">${n} ★</option>`).join('')}
@@ -95,10 +95,6 @@ function render(list) {
         <button class="ghost" data-rate="${p.id}">Avaliar</button>
       </div>
     </div>`).join('');
-}
-
-function avgOf(p) {
-  return p.ratings.length ? p.ratings.reduce((a, b) => a + b, 0) / p.ratings.length : 0;
 }
 
 async function load() {
@@ -115,7 +111,7 @@ document.getElementById('create').addEventListener('submit', async e => {
   const res = await fetch('/api/providers', { method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body) });
   const data = await res.json();
   if (!res.ok) { msg.textContent = data.erro; return; }
-  msg.textContent = 'Prestador cadastrado!';
+  msg.textContent = 'Cadastro recebido. Ele aparece na lista depois da aprovação.';
   e.target.reset();
   load();
 });
@@ -125,7 +121,9 @@ results.addEventListener('click', async e => {
   if (!id) return;
   const score = Number(results.querySelector(`select[data-id="${id}"]`).value);
   const res = await fetch(`/api/providers/${id}/ratings`, { method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({ score }) });
-  if (!res.ok) { msg.textContent = (await res.json()).erro; return; }
+  const data = await res.json();
+  if (!res.ok) { msg.textContent = data.erro; return; }
+  msg.textContent = data.mensagem;
   load();
 });
 

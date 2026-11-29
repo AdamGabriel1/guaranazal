@@ -1,3 +1,9 @@
-guaranazal
-data.json
-*.tmp
+bin/
+dist/
+*.test
+*.out
+coverage.out
+*.db
+*.db-wal
+*.db-shm
+.env
